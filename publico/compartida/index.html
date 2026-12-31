@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#102842">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';style-src 'unsafe-inline';connect-src 'self';worker-src 'self';img-src 'self' data:;form-action 'none';base-uri 'none'">
+<title>Acceso</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(120% 90% at 80% 0,#1d4a7a,#102842 60%,#0a1a2c);color:#13263b;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:100%;max-width:380px;padding:28px 24px;border-radius:24px;background:#fff;box-shadow:0 24px 60px #0006}
+h1{margin:0 0 4px;font-size:25px;letter-spacing:-.02em}p{margin:0 0 20px;color:#52667c}
+label{display:block;margin:0 0 14px;font-weight:700;font-size:15px}input:not([type=checkbox]){display:block;width:100%;height:52px;margin-top:6px;padding:0 14px;border:2px solid #d3deea;border-radius:14px;outline:0;color:inherit;font:600 17px system-ui}input:focus{border-color:#1f5b9e}
+.ver{display:flex;align-items:center;gap:10px;font-weight:500;color:#52667c}.ver input{width:20px;height:20px;margin:0}
+button{width:100%;height:56px;border:0;border-radius:16px;background:#1f5597;color:#fff;font:800 17px system-ui;cursor:pointer;transition:transform 140ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.98)}button:disabled{opacity:.7;cursor:default}button:focus-visible{outline:3px solid #8bb8ea;outline-offset:2px}
+#error{min-height:22px;margin:12px 0 0;color:#b42318;font-weight:600}
+#paso{display:none}.espera #paso{display:block}.espera form{display:none}#paso p{margin:0 0 14px}
+.barra{height:8px;border-radius:9px;background:#e4ecf5;overflow:hidden}.barra i{display:block;height:100%;border-radius:9px;background:#1f5597;transform-origin:0 0;transform:scaleX(.04);transition:transform 400ms cubic-bezier(.23,1,.32,1)}
+</style>
+</head>
+<body><main>
+<h1>Marcial PRUEBA COMPARTIDA</h1>
+<form><p>Ingresá para continuar.</p>
+<label>Usuario<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label>
+<label class="ver"><input type="checkbox" name="ver">Mostrar contraseña</label>
+<button>Entrar</button></form>
+<div id="paso" role="status"><p></p><div class="barra"><i></i></div></div>
+<p id="error" role="alert"></p>
+</main>
+<script>
+const $=s=>document.querySelector(s),f=$('form'),error=t=>{$('#error').textContent=t||''},APP='marcial-compartida-app';
+const paso=(t,n)=>{document.body.classList.add('espera');$('#paso p').textContent=t;$('.barra i').style.transform='scaleX('+n+')'};
+const espera=q=>new Promise((ok,mal)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>mal(q.error)});
+const llavero=async(modo,g)=>{const q=indexedDB.open('marcial-compartida-acceso',1);q.onupgradeneeded=()=>q.result.createObjectStore('c');const d=await espera(q);try{return await espera(g(d.transaction('c',modo).objectStore('c')))}finally{d.close()}};
+const bin=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let info,sw;
+async function llave(usuario,clave){
+  const te=new TextEncoder(),k=await crypto.subtle.importKey('raw',te.encode(usuario.trim().toLowerCase()+'\n'+clave),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:bin(info.sal),iterations:info.vueltas},k,{name:'AES-GCM',length:256},false,['decrypt']);
+}
+const abrir=async(k,b)=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},k,b.subarray(12)));
+const vale=k=>abrir(k,bin(info.control)).then(()=>true,()=>false);
+async function entrar(k){
+  paso('Bajando la prueba…',.15);
+  const r=await fetch('paquete.bin?v='+info.version);if(!r.ok)throw Error('red');
+  const claro=await abrir(k,new Uint8Array(await r.arrayBuffer()));paso('Bajando la prueba…',.45);
+  const todo=new Uint8Array(await new Response(new Blob([claro]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const largo=new DataView(todo.buffer).getUint32(0),lista=JSON.parse(new TextDecoder().decode(todo.subarray(4,4+largo)));
+  await caches.delete(APP);const c=await caches.open(APP);let i=4+largo;
+  for(const a of lista){await c.put(new URL(a.r,location.href),new Response(todo.slice(i,i+a.n),{headers:a.c}));i+=a.n}
+  paso('Preparando…',.8);
+  // La app necesita que el intermediario ya esté atendiendo esta página.
+  if(!navigator.serviceWorker.controller)await new Promise(ok=>{navigator.serviceWorker.addEventListener('controllerchange',ok,{once:true});sw.active?.postMessage('reclamar')});
+  await c.put(new URL('__version',location.href),new Response(info.version));
+  paso('Abriendo…',1);location.reload();
+}
+const roto=e=>{console.error(e);document.body.classList.remove('espera');error(e.message==='red'||e instanceof TypeError?'No hay señal. Probá de nuevo.':'No se pudo abrir en este navegador. Actualizalo o probá con otro.')};
+async function preparar(){
+  if(!('serviceWorker' in navigator)||!window.DecompressionStream)throw Error('viejo');
+  info||=await fetch('acceso.json',{cache:'no-store'}).then(r=>r.json());
+  await navigator.serviceWorker.register('sw.js');sw=await navigator.serviceWorker.ready;
+}
+f.ver.onchange=()=>{f.clave.type=f.ver.checked?'text':'password'};
+f.onsubmit=async e=>{
+  e.preventDefault();error();const b=f.querySelector('button');b.disabled=true;b.textContent='Entrando…';
+  try{await preparar();const k=await llave(f.usuario.value,f.clave.value);
+    if(!await vale(k))error('El usuario o la contraseña no son correctos.');
+    else{await llavero('readwrite',s=>s.put(k,'llave'));await entrar(k)}
+  }catch(x){roto(x)}
+  b.disabled=false;b.textContent='Entrar';
+};
+// En este equipo ya se ingresó: no se vuelve a pedir.
+(async()=>{const k=await llavero('readonly',s=>s.get('llave'));if(!k)return;await preparar();if(await vale(k))await entrar(k)})().catch(roto);
+</script></body></html>
