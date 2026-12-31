@@ -58,7 +58,7 @@ const roto=e=>{console.error(e);document.body.classList.remove('espera');error(e
 async function preparar(){
   if(!('serviceWorker' in navigator)||!window.DecompressionStream)throw Error('viejo');
   info||=await fetch('acceso.json',{cache:'no-store'}).then(r=>r.json());
-  await navigator.serviceWorker.register('sw.js');sw=await navigator.serviceWorker.ready;
+  sw=await navigator.serviceWorker.register('sw.js');for(let i=0;!sw.active&&i<200;i++)await new Promise(ok=>setTimeout(ok,50));if(!sw.active)throw Error('red');
 }
 f.ver.onchange=()=>{f.clave.type=f.ver.checked?'text':'password'};
 f.onsubmit=async e=>{
